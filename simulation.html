@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meteor Simulation 🌍</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+/* ===== Body & Layout ===== */
+body {
+  margin:0; padding:0; font-family:'Poppins','Segoe UI',Tahoma,Geneva,Verdana,sans-serif;
+  color:#fff; text-align:center; overflow-x:hidden; background:#0b0b0f; position: relative;
+}
+canvas#starCanvas { position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; background: transparent; }
+nav { display:flex; justify-content:center; gap:15px; padding:12px 25px; background: rgba(255,255,255,0.05); backdrop-filter: blur(12px); border-radius:30px; box-shadow:0 8px 25px rgba(0,0,0,0.5); position: fixed; top:15px; left:50%; transform:translateX(-50%); z-index:1000; flex-wrap:wrap; }
+nav a { text-decoration:none; padding:10px 20px; font-weight:600; border-radius:20px; transition: all 0.3s ease; color:#c0a0ff; background: rgba(255,255,255,0.08); }
+nav a:hover, nav a.active { background: linear-gradient(135deg,#b16eff,#8f5aff); color:#fff; transform: translateY(-3px) scale(1.05); box-shadow: 0 8px 20px rgba(177,110,255,0.5); }
+.hero { width:100%; padding:120px 20px 60px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; position:relative; z-index:1; }
+.hero h1 { font-size:3rem; font-weight:700; margin-bottom:15px; background: linear-gradient(90deg,#b16eff,#8f5aff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.hero p { font-size:1.5rem; opacity:0.9; max-width:700px; }
+main.container { max-width:900px; margin:50px auto 50px; padding:20px 15px; display:flex; flex-direction:column; gap:25px; z-index:1; position:relative; }
+section { background: rgba(30,20,50,0.85); padding:25px 30px; border-radius:25px; box-shadow:0 20px 50px rgba(0,0,0,0.6); transition: transform 0.4s ease, box-shadow 0.4s ease; }
+section:hover { transform: translateY(-5px); box-shadow:0 30px 60px rgba(0,0,0,0.7); }
+form { display:flex; flex-direction:column; gap:12px; max-width:600px; margin:0 auto; }
+form label { text-align:left; font-weight:bold; color:#fff; }
+form input, form select { width:100%; padding:10px 12px; border-radius:12px; border:none; background-color: #1c1c2e; color:#fff; }
+form input:focus, form select:focus { outline:none; box-shadow:0 0 8px #b16eff; }
+form button { padding:12px 25px; border-radius:12px; border:none; background: linear-gradient(135deg,#b16eff,#8f5aff); color:#fff; font-weight:bold; cursor:pointer; transition:all 0.3s ease; }
+form button:hover { transform:scale(1.05); box-shadow:0 0 15px rgba(177,110,255,0.6); }
+
+#simulationScreen {
+  position:relative; width:800px; height:500px; border-radius:20px;
+  overflow:hidden; box-shadow: 0 15px 40px rgba(0,0,0,0.6); background:#0b0b0f; margin:20px auto;
+  z-index:1;
+}
+
+#overlayText {
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  font-size:72px; color:white; font-weight:bold; text-shadow:0 0 20px rgba(0,0,0,0.7);
+  pointer-events:none; display:none; z-index:2;
+}
+
+#threejsContainer { display:block; width:100%; height:100%; border-radius:20px; background:transparent; z-index:1; }
+
+.controls-info {
+  background: rgba(177,110,255,0.1);
+  padding: 15px;
+  border-radius: 12px;
+  margin-top: 15px;
+  text-align: left;
+}
+
+.controls-info h3 {
+  margin-top: 0;
+  color: #b16eff;
+}
+
+.controls-info ul {
+  padding-left: 20px;
+}
+
+.controls-info li {
+  margin-bottom: 8px;
+}
+
+/* Results Dialog */
+.results-dialog {
+  display: none;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 90%;
+  max-width: 1000px;
+  max-height: 90vh;
+  background: linear-gradient(135deg, #1a1a2e, #16213e);
+  border-radius: 20px;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.8);
+  z-index: 2000;
+  overflow-y: auto;
+  border: 1px solid rgba(177, 110, 255, 0.3);
+}
+
+.dialog-header {
+  background: rgba(0, 0, 0, 0.4);
+  padding: 20px 30px;
+  border-radius: 20px 20px 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(177, 110, 255, 0.2);
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: 1.8rem;
+  background: linear-gradient(90deg, #b16eff, #8f5aff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  color: #b16eff;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 5px 10px;
+  border-radius: 50%;
+  transition: all 0.3s ease;
+}
+
+.close-btn:hover {
+  background: rgba(177, 110, 255, 0.2);
+  transform: scale(1.1);
+}
+
+.dialog-content {
+  padding: 30px;
+}
+
+.results-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px;
+  margin-bottom: 30px;
+}
+
+.data-card {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 15px;
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.data-card h3 {
+  margin-top: 0;
+  color: #b16eff;
+  border-bottom: 1px solid rgba(177, 110, 255, 0.3);
+  padding-bottom: 10px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 15px;
+}
+
+.data-table th, .data-table td {
+  padding: 12px 15px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.data-table th {
+  color: #b16eff;
+  font-weight: 600;
+}
+
+.chart-container {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 15px;
+  padding: 20px;
+  margin-bottom: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.chart-container h3 {
+  margin-top: 0;
+  color: #b16eff;
+  border-bottom: 1px solid rgba(177, 110, 255, 0.3);
+  padding-bottom: 10px;
+}
+
+.impact-analysis {
+  background: rgba(255, 100, 100, 0.1);
+  border: 1px solid rgba(255, 100, 100, 0.3);
+  border-radius: 15px;
+  padding: 20px;
+  margin-top: 20px;
+}
+
+.impact-analysis h3 {
+  color: #ff6464;
+  margin-top: 0;
+}
+
+.danger-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 15px;
+  margin-top: 15px;
+}
+
+.danger-zone {
+  background: rgba(255, 100, 100, 0.2);
+  padding: 15px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.danger-zone.high {
+  background: rgba(255, 50, 50, 0.3);
+  border: 1px solid rgba(255, 50, 50, 0.5);
+}
+
+.danger-zone.medium {
+  background: rgba(255, 150, 50, 0.3);
+  border: 1px solid rgba(255, 150, 50, 0.5);
+}
+
+.danger-zone.low {
+  background: rgba(255, 200, 50, 0.3);
+  border: 1px solid rgba(255, 200, 50, 0.5);
+}
+
+.zone-radius {
+  font-size: 1.5rem;
+  font-weight: bold;
+  margin-bottom: 5px;
+}
+
+.zone-label {
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+.overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.7);
+  z-index: 1500;
+}
+
+@media(max-width:850px){
+  main.container { padding:15px; }
+  form { max-width:100%; }
+  #simulationScreen { width:95%; height:400px; }
+  .hero h1 { font-size:2.2rem; }
+  .hero p { font-size:1.2rem; }
+  .results-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media(max-width:480px){
+  #simulationScreen { height:300px; }
+  .dialog-content {
+    padding: 15px;
+  }
+}
+</style>
+</head>
+<body>
+
+<canvas id="starCanvas"></canvas>
+
+<nav>
+  <a href="index.html">Home</a>
+  <a href="about.html">About</a>
+  <a href="data.html">Data</a>
+  <a href="idea.html">Idea</a>
+  <a href="simulation.html" class="active">Simulation</a>
+  <a href="team.html">Team</a>
+</nav>
+
+<div class="hero">
+  <h1>Advanced Meteor Impact Simulation</h1>
+  <p>Scientific-grade simulation with detailed impact analysis and hazard assessment</p>
+</div>
+
+<main class="container">
+<section style="max-width:700px; margin:50px auto;">
+<h2>Run Scientific Meteor Simulation</h2>
+<form id="simulationForm">
+<label>Meteor Diameter (meters): <input type="number" id="size" placeholder="e.g. 50" required min="10" max="1000" value="100"></label>
+<label>Impact Velocity (km/s): <input type="number" id="speed" placeholder="e.g. 20" required min="5" max="72" value="25"></label>
+<label>Impact Angle (degrees):
+<select id="angle" required>
+<option value="90">90° (Vertical)</option>
+<option value="60">60°</option>
+<option value="45" selected>45°</option>
+<option value="30">30°</option>
+<option value="15">15° (Shallow)</option>
+</select></label>
+<label>Composition:
+<select id="composition" required>
+<option value="rocky">Rocky (Chondrite)</option>
+<option value="metallic">Metallic (Iron)</option>
+<option value="carbonaceous">Carbonaceous</option>
+<option value="cometary">Cometary (Icy)</option>
+</select></label>
+<label>Impact Site:
+<select id="terrain" required>
+<option value="continental">Continental Crust</option>
+<option value="oceanic">Oceanic Crust</option>
+<option value="sedimentary">Sedimentary Basin</option>
+<option value="crystalline">Crystalline Shield</option>
+</select></label>
+<button type="button" id="runBtn">Run Scientific Simulation</button>
+</form>
+
+<p id="resultsText">Enter parameters and run simulation for scientific analysis.</p>
+<button id="showResultsBtn" style="display:none; margin-top:15px; padding:12px 25px; border-radius:12px; border:none; background: linear-gradient(135deg,#b16eff,#8f5aff); color:#fff; font-weight:bold; cursor:pointer; transition:all 0.3s ease;">View Scientific Analysis</button>
+
+<div id="simulationScreen">
+  <div id="overlayText">3</div>
+  <div id="threejsContainer"></div>
+</div>
+
+<div class="controls-info">
+  <h3>Scientific Simulation Controls:</h3>
+  <ul>
+    <li><strong>Left Click + Drag:</strong> Rotate Earth view</li>
+    <li><strong>Right Click + Drag:</strong> Pan view</li>
+    <li><strong>Scroll Wheel:</strong> Zoom in/out</li>
+    <li><strong>Double Click:</strong> Reset to default view</li>
+  </ul>
+</div>
+</section>
+</main>
+
+<!-- Results Dialog -->
+<div class="overlay" id="resultsOverlay"></div>
+<div class="results-dialog" id="resultsDialog">
+  <div class="dialog-header">
+    <h2>Scientific Impact Analysis</h2>
+    <button class="close-btn" id="closeResults">&times;</button>
+  </div>
+  <div class="dialog-content">
+    <div class="results-grid">
+      <div class="data-card">
+        <h3>Impact Parameters</h3>
+        <table class="data-table">
+          <tr><th>Parameter</th><th>Value</th></tr>
+          <tr><td>Meteor Diameter</td><td id="resultDiameter">-</td></tr>
+          <tr><td>Impact Velocity</td><td id="resultVelocity">-</td></tr>
+          <tr><td>Impact Angle</td><td id="resultAngle">-</td></tr>
+          <tr><td>Meteor Composition</td><td id="resultComposition">-</td></tr>
+          <tr><td>Target Terrain</td><td id="resultTerrain">-</td></tr>
+        </table>
+      </div>
+      
+      <div class="data-card">
+        <h3>Energy Calculations</h3>
+        <table class="data-table">
+          <tr><th>Measurement</th><th>Value</th></tr>
+          <tr><td>Kinetic Energy</td><td id="resultEnergy">-</td></tr>
+          <tr><td>TNT Equivalent</td><td id="resultTNT">-</td></tr>
+          <tr><td>Impact Frequency</td><td id="resultFrequency">-</td></tr>
+          <tr><td>Atmospheric Entry</td><td id="resultAtmosphere">-</td></tr>
+        </table>
+      </div>
+    </div>
+    
+    <div class="chart-container">
+      <h3>Impact Energy Comparison</h3>
+      <canvas id="energyChart" height="250"></canvas>
+    </div>
+    
+    <div class="results-grid">
+      <div class="chart-container">
+        <h3>Crater Morphology</h3>
+        <canvas id="craterChart" height="250"></canvas>
+      </div>
+      
+      <div class="chart-container">
+        <h3>Material Distribution</h3>
+        <canvas id="materialChart" height="250"></canvas>
+      </div>
+    </div>
+    
+    <div class="impact-analysis">
+      <h3>Hazard Assessment & Danger Zones</h3>
+      <p id="impactAssessment">Impact analysis will appear here after simulation.</p>
+      
+      <div class="danger-zones">
+        <div class="danger-zone high">
+          <div class="zone-radius" id="zoneTotal">- km</div>
+          <div class="zone-label">Total Destruction</div>
+        </div>
+        <div class="danger-zone high">
+          <div class="zone-radius" id="zoneBlast">- km</div>
+          <div class="zone-label">Severe Blast Damage</div>
+        </div>
+        <div class="danger-zone medium">
+          <div class="zone-radius" id="zoneThermal">- km</div>
+          <div class="zone-label">Thermal Radiation</div>
+        </div>
+        <div class="danger-zone low">
+          <div class="zone-radius" id="zoneEjecta">- km</div>
+          <div class="zone-label">Ejecta Fallout</div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="data-card">
+      <h3>Environmental Consequences</h3>
+      <table class="data-table">
+        <tr><th>Effect</th><th>Magnitude</th><th>Duration</th></tr>
+        <tr><td>Seismic Activity</td><td id="effectSeismic">-</td><td id="durationSeismic">-</td></tr>
+        <tr><td>Ejecta Distribution</td><td id="effectEjecta">-</td><td id="durationEjecta">-</td></tr>
+        <tr><td>Atmospheric Effects</td><td id="effectAtmospheric">-</td><td id="durationAtmospheric">-</td></tr>
+        <tr><td>Climate Impact</td><td id="effectClimate">-</td><td id="durationClimate">-</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== Stars Background =====
+const starCanvas = document.getElementById('starCanvas');
+const sctx = starCanvas.getContext('2d');
+function resizeStars(){ 
+  starCanvas.width = window.innerWidth; 
+  starCanvas.height = window.innerHeight; 
+}
+window.addEventListener('resize', resizeStars); 
+resizeStars();
+
+const stars = []; 
+for(let i = 0; i < 200; i++){
+  stars.push({
+    x: Math.random() * starCanvas.width,
+    y: Math.random() * starCanvas.height,
+    r: Math.random() * 1.5,
+    brightness: Math.random()
+  });
+}
+
+function drawStars(){ 
+  sctx.clearRect(0, 0, starCanvas.width, starCanvas.height); 
+  stars.forEach(s => {
+    sctx.beginPath(); 
+    sctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); 
+    sctx.fillStyle = `rgba(255, 255, 255, ${s.brightness})`; 
+    sctx.fill(); 
+    s.brightness += (Math.random() - 0.5) * 0.02; 
+    if(s.brightness > 1) s.brightness = 1; 
+    if(s.brightness < 0.2) s.brightness = 0.2;
+  }); 
+  requestAnimationFrame(drawStars);
+}
+drawStars();
+
+// ===== Three.js 3D Simulation =====
+let scene, camera, renderer, controls;
+let earth, meteor, earthRotationSpeed = 0.002;
+let animationId, simulationData = {};
+let impactOccurred = false;
+let explosionParticles = [];
+let dangerZone = null;
+let isSimulationRunning = false;
+
+function initThreeJS() {
+  const container = document.getElementById('threejsContainer');
+  
+  // Create scene
+  scene = new THREE.Scene();
+  
+  // Create camera
+  camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 2000);
+  camera.position.set(0, 0, 400);
+  
+  // Create renderer
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setClearColor(0x000000, 0);
+  container.appendChild(renderer.domElement);
+  
+  // Add orbit controls
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.05;
+  controls.minDistance = 200;
+  controls.maxDistance = 800;
+  
+  // Add ambient light
+  const ambientLight = new THREE.AmbientLight(0x333333);
+  scene.add(ambientLight);
+  
+  // Add directional light (sun)
+  const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
+  directionalLight.position.set(5, 3, 5);
+  scene.add(directionalLight);
+  
+  // Create Earth
+  createEarth();
+  
+  // Add stars in the background
+  addStars();
+  
+  // Start animation loop
+  animate();
+}
+
+function createEarth() {
+  const earthGeometry = new THREE.SphereGeometry(100, 64, 64);
+  
+  // Create Earth texture
+  const textureLoader = new THREE.TextureLoader();
+  const earthTexture = createEarthTexture();
+  
+  const earthMaterial = new THREE.MeshPhongMaterial({
+    map: earthTexture,
+    specular: new THREE.Color(0x333333),
+    shininess: 10
+  });
+  
+  earth = new THREE.Mesh(earthGeometry, earthMaterial);
+  scene.add(earth);
+}
+
+function createEarthTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
+  
+  // Create Earth-like texture
+  context.fillStyle = '#1a5276';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  
+  // Draw simplified continents
+  context.fillStyle = '#27ae60';
+  
+  // Africa
+  context.beginPath();
+  context.ellipse(300, 250, 80, 120, 0, 0, Math.PI * 2);
+  context.fill();
+  
+  // Americas
+  context.beginPath();
+  context.ellipse(650, 200, 60, 150, 0, 0, Math.PI * 2);
+  context.fill();
+  
+  context.beginPath();
+  context.ellipse(750, 300, 40, 100, 0, 0, Math.PI * 2);
+  context.fill();
+  
+  // Asia
+  context.beginPath();
+  context.ellipse(500, 150, 120, 100, 0, 0, Math.PI * 2);
+  context.fill();
+  
+  const texture = new THREE.CanvasTexture(canvas);
+  return texture;
+}
+
+function addStars() {
+  const starGeometry = new THREE.BufferGeometry();
+  const starPositions = [];
+  
+  for (let i = 0; i < 2000; i++) {
+    const x = (Math.random() - 0.5) * 3000;
+    const y = (Math.random() - 0.5) * 3000;
+    const z = (Math.random() - 0.5) * 3000;
+    
+    starPositions.push(x, y, z);
+  }
+  
+  starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+  
+  const starMaterial = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 1.5,
+    sizeAttenuation: true
+  });
+  
+  const stars = new THREE.Points(starGeometry, starMaterial);
+  scene.add(stars);
+}
+
+function createMeteor(size, composition) {
+  // Remove existing meteor if any
+  if (meteor) {
+    scene.remove(meteor);
+  }
+  
+  const meteorGeometry = new THREE.SphereGeometry(size / 2, 16, 16);
+  
+  // Set color based on composition
+  let color;
+  switch(composition) {
+    case 'rocky': color = 0x8B4513; break;
+    case 'metallic': color = 0x708090; break;
+    case 'carbonaceous': color = 0x2F4F4F; break;
+    case 'cometary': color = 0x87CEEB; break;
+    default: color = 0x8B4513;
+  }
+  
+  const meteorMaterial = new THREE.MeshPhongMaterial({
+    color: color,
+    emissive: 0xFF4500,
+    emissiveIntensity: 0.7
+  });
+  
+  meteor = new THREE.Mesh(meteorGeometry, meteorMaterial);
+  
+  // Add meteor glow
+  const glowGeometry = new THREE.SphereGeometry(size, 16, 16);
+  const glowMaterial = new THREE.MeshBasicMaterial({
+    color: 0xFF4500,
+    transparent: true,
+    opacity: 0.4,
+    side: THREE.BackSide
+  });
+  
+  const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+  meteor.add(glow);
+  
+  scene.add(meteor);
+  return meteor;
+}
+
+function getStartPosition(angle) {
+  const distance = 600;
+  const radAngle = angle * Math.PI / 180;
+  
+  return new THREE.Vector3(
+    Math.sin(radAngle) * distance,
+    -Math.cos(radAngle) * distance,
+    0
+  );
+}
+
+function getTargetPosition(angle) {
+  const earthRadius = 100;
+  const radAngle = angle * Math.PI / 180;
+  
+  return new THREE.Vector3(
+    Math.sin(radAngle) * earthRadius,
+    -Math.cos(radAngle) * earthRadius,
+    0
+  );
+}
+
+function createExplosion(position, size) {
+  // Create explosion particles
+  const particleCount = 200;
+  const particles = new THREE.BufferGeometry();
+  const positions = new Float32Array(particleCount * 3);
+  const colors = new Float32Array(particleCount * 3);
+  const velocities = [];
+  
+  for (let i = 0; i < particleCount; i++) {
+    const i3 = i * 3;
+    
+    // Random position around impact point
+    positions[i3] = position.x + (Math.random() - 0.5) * size * 2;
+    positions[i3 + 1] = position.y + (Math.random() - 0.5) * size * 2;
+    positions[i3 + 2] = position.z + (Math.random() - 0.5) * size * 2;
+    
+    // Random color (red, orange, yellow)
+    const color = new THREE.Color();
+    color.setHSL(Math.random() * 0.1, 1, 0.5 + Math.random() * 0.5);
+    colors[i3] = color.r;
+    colors[i3 + 1] = color.g;
+    colors[i3 + 2] = color.b;
+    
+    // Random velocity
+    velocities.push({
+      x: (Math.random() - 0.5) * 10,
+      y: (Math.random() - 0.5) * 10,
+      z: (Math.random() - 0.5) * 10,
+      life: 1.0
+    });
+  }
+  
+  particles.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  particles.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  
+  const particleMaterial = new THREE.PointsMaterial({
+    size: 3,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.8
+  });
+  
+  const particleSystem = new THREE.Points(particles, particleMaterial);
+  scene.add(particleSystem);
+  
+  return { particles: particleSystem, velocities, geometry: particles };
+}
+
+function createDangerZone(position, radius) {
+  // Remove existing danger zone if any
+  if (dangerZone) {
+    scene.remove(dangerZone);
+  }
+  
+  const zoneGeometry = new THREE.RingGeometry(radius * 0.8, radius, 64);
+  const zoneMaterial = new THREE.MeshBasicMaterial({
+    color: 0xff0000,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.6
+  });
+  
+  dangerZone = new THREE.Mesh(zoneGeometry, zoneMaterial);
+  dangerZone.position.copy(position);
+  dangerZone.rotation.x = Math.PI / 2;
+  
+  scene.add(dangerZone);
+  return dangerZone;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  
+  // Rotate Earth
+  if (earth && !impactOccurred) {
+    earth.rotation.y += earthRotationSpeed;
+  }
+  
+  // Update controls
+  if (controls) {
+    controls.update();
+  }
+  
+  // Render scene
+  if (renderer && scene && camera) {
+    renderer.render(scene, camera);
+  }
+}
+
+// ===== Simulation Function =====
+document.getElementById('runBtn').addEventListener('click', runSimulation);
+document.getElementById('showResultsBtn').addEventListener('click', showResultsDialog);
+document.getElementById('closeResults').addEventListener('click', closeResultsDialog);
+document.getElementById('resultsOverlay').addEventListener('click', closeResultsDialog);
+
+function runSimulation() {
+  if (isSimulationRunning) return;
+  isSimulationRunning = true;
+  
+  // Reset previous simulation
+  impactOccurred = false;
+  explosionParticles = [];
+  if (dangerZone) {
+    scene.remove(dangerZone);
+    dangerZone = null;
+  }
+  
+  // Get input values
+  const size = Number(document.getElementById('size').value);
+  const speed = Number(document.getElementById('speed').value);
+  const angle = Number(document.getElementById('angle').value);
+  const composition = document.getElementById('composition').value;
+  const terrain = document.getElementById('terrain').value;
+  
+  // Validate inputs
+  if (!size || !speed || !angle) {
+    alert("Please enter all required values!");
+    isSimulationRunning = false;
+    return;
+  }
+  
+  // Calculate scientific impact data
+  const impactData = calculateImpactData(size, speed, angle, composition, terrain);
+  simulationData = impactData;
+  
+  // Update results text
+  document.getElementById('resultsText').innerText = 
+    `Impact Energy: ${simulationData.energy} | Crater Diameter: ${simulationData.craterDiameter} km`;
+  
+  document.getElementById('showResultsBtn').style.display = 'inline-block';
+  
+  // Start countdown
+  const overlayText = document.getElementById('overlayText');
+  const countdownNumbers = ['3', '2', '1'];
+  let countIndex = 0;
+  
+  function showCountdown() {
+    overlayText.style.display = 'block';
+    overlayText.innerText = countdownNumbers[countIndex];
+    countIndex++;
+    
+    if (countIndex < countdownNumbers.length) {
+      setTimeout(showCountdown, 800);
+    } else {
+      overlayText.style.display = 'none';
+      startSimulationAnimation(size, angle, composition, speed);
+    }
+  }
+  
+  showCountdown();
+}
+
+function calculateImpactData(size, speed, angle, composition, terrain) {
+  // Density based on composition (kg/m³)
+  const densities = {
+    'rocky': 3500,
+    'metallic': 7800,
+    'carbonaceous': 2200,
+    'cometary': 1000
+  };
+  
+  const density = densities[composition] || 3500;
+  
+  // Volume and mass
+  const volume = (4/3) * Math.PI * Math.pow(size/2, 3);
+  const mass = density * volume;
+  
+  // Adjust velocity for angle (vertical impact is most efficient)
+  const effectiveVelocity = speed * Math.sin(angle * Math.PI / 180);
+  
+  // Kinetic energy (Joules)
+  const kineticEnergy = 0.5 * mass * Math.pow(effectiveVelocity * 1000, 2);
+  
+  // TNT equivalent (1 ton TNT = 4.184e9 J)
+  const tntEquivalent = kineticEnergy / 4.184e9;
+  
+  // Crater diameter (simplified scaling law)
+  const craterDiameter = 0.07 * Math.pow(kineticEnergy / 4.184e12, 0.294) * (terrain === 'sedimentary' ? 1.3 : 1.0);
+  
+  // Danger zones based on impact energy
+  const totalDestructionRadius = 0.02 * Math.pow(tntEquivalent, 0.4);
+  const blastRadius = 0.05 * Math.pow(tntEquivalent, 0.4);
+  const thermalRadius = 0.1 * Math.pow(tntEquivalent, 0.4);
+  const ejectaRadius = 0.2 * Math.pow(tntEquivalent, 0.4);
+  
+  // Impact frequency (very approximate)
+  const frequency = Math.pow(10, 4 - Math.log10(mass/1000)) / 1000000; // Impacts per year
+  
+  return {
+    size,
+    speed,
+    angle,
+    composition,
+    terrain,
+    mass: mass.toExponential(2) + " kg",
+    energy: kineticEnergy.toExponential(2) + " J",
+    tnt: (tntEquivalent / 1000).toFixed(2) + " kilotons",
+    craterDiameter: craterDiameter.toFixed(2) + " km",
+    frequency: frequency.toExponential(2) + " per year",
+    dangerZones: {
+      total: totalDestructionRadius.toFixed(1),
+      blast: blastRadius.toFixed(1),
+      thermal: thermalRadius.toFixed(1),
+      ejecta: ejectaRadius.toFixed(1)
+    }
+  };
+}
+
+function startSimulationAnimation(size, angle, composition, speed) {
+  // Create meteor
+  createMeteor(size, composition);
+  
+  // Set start and target positions
+  const startPos = getStartPosition(angle);
+  const targetPos = getTargetPosition(angle);
+  
+  meteor.position.copy(startPos);
+  
+  // Calculate direction vector
+  const directionVector = new THREE.Vector3()
+    .subVectors(targetPos, startPos)
+    .normalize();
+  
+  // Animation variables
+  const speedFactor = speed * 0.8;
+  let distanceToTarget = startPos.distanceTo(targetPos);
+  let currentDistance = 0;
+  
+  function animateMeteor() {
+    if (impactOccurred) return;
+    
+    // Move meteor toward target
+    meteor.position.add(directionVector.clone().multiplyScalar(speedFactor));
+    meteor.rotation.x += 0.02;
+    meteor.rotation.y += 0.03;
+    
+    currentDistance += speedFactor;
+    
+    // Check for impact
+    if (currentDistance >= distanceToTarget) {
+      impactOccurred = true;
+      handleImpact(targetPos, size);
+      isSimulationRunning = false;
+      return;
+    }
+    
+    requestAnimationFrame(animateMeteor);
+  }
+  
+  animateMeteor();
+}
+
+function handleImpact(position, size) {
+  // Remove meteor
+  scene.remove(meteor);
+  
+  // Create explosion
+  const explosion = createExplosion(position, size);
+  explosionParticles.push(explosion);
+  
+  // Create danger zone
+  const dangerRadius = parseFloat(simulationData.dangerZones.total) * 10; // Scale for visualization
+  createDangerZone(position, dangerRadius);
+  
+  // Shake Earth
+  earthRotationSpeed *= 3;
+  
+  // Slow down rotation after impact
+  setTimeout(() => {
+    earthRotationSpeed = 0.002;
+  }, 2000);
+  
+  // Animate explosion
+  function animateExplosion() {
+    let allDead = true;
+    
+    // Update explosion particles
+    explosionParticles.forEach(explosion => {
+      const positions = explosion.geometry.attributes.position.array;
+      const colors = explosion.geometry.attributes.color.array;
+      
+      for (let i = 0; i < explosion.velocities.length; i++) {
+        const i3 = i * 3;
+        const velocity = explosion.velocities[i];
+        
+        if (velocity.life > 0) {
+          allDead = false;
+          
+          // Update position
+          positions[i3] += velocity.x;
+          positions[i3 + 1] += velocity.y;
+          positions[i3 + 2] += velocity.z;
+          
+          // Update color (fade out)
+          colors[i3] *= 0.95;
+          colors[i3 + 1] *= 0.95;
+          colors[i3 + 2] *= 0.95;
+          
+          // Decrease life
+          velocity.life -= 0.02;
+        }
+      }
+      
+      explosion.geometry.attributes.position.needsUpdate = true;
+      explosion.geometry.attributes.color.needsUpdate = true;
+    });
+    
+    if (!allDead) {
+      requestAnimationFrame(animateExplosion);
+    }
+  }
+  
+  animateExplosion();
+}
+
+function showResultsDialog() {
+  document.getElementById('resultsOverlay').style.display = 'block';
+  document.getElementById('resultsDialog').style.display = 'block';
+  
+  // Populate results
+  document.getElementById('resultDiameter').textContent = simulationData.size + ' m';
+  document.getElementById('resultVelocity').textContent = simulationData.speed + ' km/s';
+  document.getElementById('resultAngle').textContent = simulationData.angle + '°';
+  document.getElementById('resultComposition').textContent = simulationData.composition;
+  document.getElementById('resultTerrain').textContent = simulationData.terrain;
+  document.getElementById('resultEnergy').textContent = simulationData.energy;
+  document.getElementById('resultTNT').textContent = simulationData.tnt;
+  document.getElementById('resultFrequency').textContent = simulationData.frequency;
+  document.getElementById('resultAtmosphere').textContent = 'Complete ablation';
+  
+  // Danger zones
+  document.getElementById('zoneTotal').textContent = simulationData.dangerZones.total + ' km';
+  document.getElementById('zoneBlast').textContent = simulationData.dangerZones.blast + ' km';
+  document.getElementById('zoneThermal').textContent = simulationData.dangerZones.thermal + ' km';
+  document.getElementById('zoneEjecta').textContent = simulationData.dangerZones.ejecta + ' km';
+  
+  // Environmental effects
+  document.getElementById('effectSeismic').textContent = 'Magnitude ' + (5 + parseFloat(simulationData.dangerZones.total)/10).toFixed(1);
+  document.getElementById('durationSeismic').textContent = 'Hours to days';
+  document.getElementById('effectEjecta').textContent = parseFloat(simulationData.dangerZones.ejecta) > 50 ? 'Global' : 'Regional';
+  document.getElementById('durationEjecta').textContent = 'Weeks to months';
+  document.getElementById('effectAtmospheric').textContent = parseFloat(simulationData.tnt) > 10000 ? 'Significant' : 'Moderate';
+  document.getElementById('durationAtmospheric').textContent = 'Months to years';
+  document.getElementById('effectClimate').textContent = parseFloat(simulationData.tnt) > 100000 ? 'Global cooling' : 'Local effects';
+  document.getElementById('durationClimate').textContent = 'Years to decades';
+  
+  // Impact assessment
+  const assessment = parseFloat(simulationData.tnt) > 10000 ? 
+    'This impact would cause regional to global catastrophic effects, with potential for mass extinction events.' :
+    parseFloat(simulationData.tnt) > 1000 ?
+    'This impact would cause significant regional destruction with global atmospheric effects.' :
+    'This impact would cause local to regional destruction with limited global effects.';
+  
+  document.getElementById('impactAssessment').textContent = assessment;
+  
+  // Create charts
+  createCharts();
+}
+
+function closeResultsDialog() {
+  document.getElementById('resultsOverlay').style.display = 'none';
+  document.getElementById('resultsDialog').style.display = 'none';
+}
+
+function createCharts() {
+  // Energy Comparison Chart
+  const energyCtx = document.getElementById('energyChart').getContext('2d');
+  const energyChart = new Chart(energyCtx, {
+    type: 'bar',
+    data: {
+      labels: ['Meteor Impact', 'Hiroshima Bomb', 'Tsar Bomba', 'K-T Impact'],
+      datasets: [{
+        label: 'Energy (kilotons TNT)',
+        data: [
+          parseFloat(simulationData.tnt),
+          15,
+          50000,
+          100000000
+        ],
+        backgroundColor: [
+          'rgba(177, 110, 255, 0.8)',
+          'rgba(255, 99, 132, 0.8)',
+          'rgba(255, 159, 64, 0.8)',
+          'rgba(75, 192, 192, 0.8)'
+        ],
+        borderColor: [
+          'rgba(177, 110, 255, 1)',
+          'rgba(255, 99, 132, 1)',
+          'rgba(255, 159, 64, 1)',
+          'rgba(75, 192, 192, 1)'
+        ],
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        y: {
+          beginAtZero: true,
+          type: 'logarithmic',
+          title: {
+            display: true,
+            text: 'Energy (log scale)'
+          }
+        }
+      }
+    }
+  });
+  
+  // Crater Morphology Chart
+  const craterCtx = document.getElementById('craterChart').getContext('2d');
+  const craterChart = new Chart(craterCtx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Transient Crater', 'Final Crater', 'Ejecta Blanket'],
+      datasets: [{
+        data: [40, 35, 25],
+        backgroundColor: [
+          'rgba(255, 99, 132, 0.8)',
+          'rgba(54, 162, 235, 0.8)',
+          'rgba(255, 206, 86, 0.8)'
+        ],
+        borderColor: [
+          'rgba(255, 99, 132, 1)',
+          'rgba(54, 162, 235, 1)',
+          'rgba(255, 206, 86, 1)'
+        ],
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          position: 'bottom',
+        }
+      }
+    }
+  });
+  
+  // Material Distribution Chart
+  const materialCtx = document.getElementById('materialChart').getContext('2d');
+  const materialChart = new Chart(materialCtx, {
+    type: 'pie',
+    data: {
+      labels: ['Vaporized', 'Melted', 'Ejected', 'Displaced'],
+      datasets: [{
+        data: [15, 25, 40, 20],
+        backgroundColor: [
+          'rgba(255, 99, 132, 0.8)',
+          'rgba(255, 159, 64, 0.8)',
+          'rgba(255, 205, 86, 0.8)',
+          'rgba(75, 192, 192, 0.8)'
+        ],
+        borderColor: [
+          'rgba(255, 99, 132, 1)',
+          'rgba(255, 159, 64, 1)',
+          'rgba(255, 205, 86, 1)',
+          'rgba(75, 192, 192, 1)'
+        ],
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          position: 'bottom',
+        }
+      }
+    }
+  });
+}
+
+// Initialize Three.js when page loads
+window.addEventListener('load', initThreeJS);
+
+// Handle window resize
+window.addEventListener('resize', function() {
+  const container = document.getElementById('threejsContainer');
+  if (camera && renderer) {
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+  }
+});
+</script>
+</body>
+</html>
